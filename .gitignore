@@ -1,0 +1,77 @@
+# -------------------------
+# Python
+# -------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+.installed.cfg
+
+# -------------------------
+# Entornos virtuales
+# -------------------------
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# -------------------------
+# Configuración y datos privados
+# (API keys, endpoints, historial de chats)
+# -------------------------
+.ghost_cli/
+.ghost_app/
+config.json
+chats.json
+.env
+.env.*
+!.env.example
+
+# -------------------------
+# Logs y artefactos temporales
+# -------------------------
+*.log
+logs/
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.swp
+*.swo
+
+# Capturas y pruebas generadas localmente
+capturas/
+screenshots/
+prueba-agente/
+
+# -------------------------
+# Editores e IDE
+# -------------------------
+.vscode/
+.idea/
+*.code-workspace
+
+# -------------------------
+# Sistema operativo
+# -------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# -------------------------
+# Empaquetado y binarios generados
+# -------------------------
+*.zip
+*.7z
+*.exe
+*.msi
+*.dmg
+*.AppImage

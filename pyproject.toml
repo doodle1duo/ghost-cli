@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ghost-cli-app"
+version = "0.1.0"
+description = "Agente de escritorio con control real de la PC, GUI y CLI"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Ghost CLI contributors" }]
+keywords = ["ai", "agent", "desktop", "automation", "windows", "tkinter", "cli"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Desktop Environment",
+    "Topic :: Software Development :: User Interfaces",
+]
+dependencies = [
+    "rich>=13.7.0",
+    "prompt_toolkit>=3.0.40",
+    "httpx>=0.27.0",
+    "InquirerPy>=0.3.4",
+    "pyautogui>=0.9.54",
+    "mss>=9.0.1",
+    "pygetwindow>=0.0.9",
+    "pillow>=10.0.0",
+    "keyboard>=0.13.5",
+    "numpy>=1.26.0",
+    "pyttsx3>=2.90",
+    "plyer>=2.1.0",
+    "qrcode>=7.4",
+]
+
+[project.urls]
+Homepage = "https://github.com/doodle1duo/ghost-cli"
+Repository = "https://github.com/doodle1duo/ghost-cli"
+Issues = "https://github.com/doodle1duo/ghost-cli/issues"
+
+[tool.setuptools]
+py-modules = ["app", "main", "pc_control", "launcher", "voice", "notifications", "remote"]
+
+[project.scripts]
+ghost = "launcher:main"

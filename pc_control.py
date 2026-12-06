@@ -69,94 +69,111 @@ class SystemCursorManager:
         self._cur_file_path: Optional[str] = None
         atexit.register(self.restore)
 
-    def _create_neon_cursor_file(self) -> str:
-        """Genera un archivo .cur (32x32) 3D redondeado en color verde oscuro."""
-        if self._cur_file_path and os.path.exists(self._cur_file_path):
-            return self._cur_file_path
+    CURSOR_SIZE = 64
 
+    def _build_cursor_image(self, size: int = CURSOR_SIZE) -> Image.Image:
+        """Dibuja el cursor circular cian-azul con degradado y volumen 3D."""
         from PIL import ImageChops, ImageFilter
 
         hi = 256
-        size = 32
 
-        def quad_bezier(p0, p1, p2, steps=24):
-            pts = []
-            for k in range(steps + 1):
-                t = k / steps
-                u = 1.0 - t
-                x = u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0]
-                y = u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1]
-                pts.append((x, y))
-            return pts
-
-        # Contorno tipo flecha 3D redondeada con punta superior izquierda bien redonda
-        outline_pts = []
-        outline_pts += quad_bezier((74, 38), (22, 22), (38, 74), 28)       # Punta superior-izq bien redonda
-        outline_pts += [(96, 202)]
-        outline_pts += quad_bezier((96, 202), (118, 240), (138, 202), 20)   # Punta inferior redonda
-        outline_pts += [(146, 166)]
-        outline_pts += quad_bezier((146, 166), (150, 150), (166, 146), 16)  # Muesca interior suave
-        outline_pts += [(202, 138)]
-        outline_pts += quad_bezier((202, 138), (240, 118), (202, 96), 20)   # Punta derecha redonda
-        outline_pts += [(74, 38)]
-
-        # Máscara de silueta principal
+        # Silueta: cuerpo circular grande + punta redondeada arriba a la izquierda.
         mask = Image.new("L", (hi, hi), 0)
-        ImageDraw.Draw(mask).polygon(outline_pts, fill=255)
+        md = ImageDraw.Draw(mask)
+        md.ellipse((32, 32, 240, 240), fill=255)
+        md.polygon([(20, 16), (124, 72), (72, 124)], fill=255)
 
-        # Base verde oscuro profundo (#0B3B2B)
-        img = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
-        base_layer = Image.new("RGBA", (hi, hi), (11, 59, 43, 255))
-        img.paste(base_layer, (0, 0), mask)
+        # Suaviza la punta y las uniones para que todo el cursor sea más redondo.
+        mask = mask.filter(ImageFilter.GaussianBlur(2.6))
+        mask = mask.point(lambda p: 255 if p >= 128 else 0)
 
-        # Mitad superior derecha con tono verde bosque satinado (#176B4C) para volumen 3D
-        top_facet = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
-        ImageDraw.Draw(top_facet).polygon(
-            [(20, 20), (250, 90), (240, 155), (152, 152)],
-            fill=(23, 107, 76, 255),
-        )
-        top_facet_alpha = ImageChops.multiply(top_facet.split()[3], mask)
-        top_facet.putalpha(top_facet_alpha)
-        img = Image.alpha_composite(img, top_facet)
+        # Degradado diagonal celeste -> azul profundo.
+        yy, xx = np.mgrid[0:hi, 0:hi].astype(np.float32)
+        t = np.clip((xx + yy) / (2.0 * (hi - 1)), 0.0, 1.0) ** 1.35
+        c_top = np.array([160, 250, 255], dtype=np.float32)     # celeste claro
+        c_bottom = np.array([37, 99, 235], dtype=np.float32)    # azul
+        rgb = c_top * (1.0 - t[..., None]) + c_bottom * t[..., None]
 
-        # Reflejo especular suave en el lomo superior (como la referencia)
-        spec_layer = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
-        spec_pts = quad_bezier((54, 46), (130, 74), (208, 112), 24)
-        ImageDraw.Draw(spec_layer).line(spec_pts, fill=(180, 245, 215, 165), width=7)
-        spec_layer = spec_layer.filter(ImageFilter.GaussianBlur(radius=3.5))
-        spec_alpha = ImageChops.multiply(spec_layer.split()[3], mask)
-        spec_layer.putalpha(spec_alpha)
-        img = Image.alpha_composite(img, spec_layer)
+        # Sombra radial hacia los bordes para dar volumen de esfera.
+        cx, cy = 112.0, 112.0
+        dist = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2) / 175.0
+        shade = np.clip(1.0 - 0.30 * dist, 0.70, 1.0)
+        rgb *= shade[..., None]
 
-        # Arista central sutil para marcar el pliegue 3D
-        crease_layer = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
-        ImageDraw.Draw(crease_layer).line([(42, 42), (149, 149)], fill=(6, 36, 25, 130), width=4)
-        crease_layer = crease_layer.filter(ImageFilter.GaussianBlur(radius=2.0))
-        crease_alpha = ImageChops.multiply(crease_layer.split()[3], mask)
-        crease_layer.putalpha(crease_alpha)
-        img = Image.alpha_composite(img, crease_layer)
+        arr = np.zeros((hi, hi, 4), dtype=np.uint8)
+        arr[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
+        arr[..., 3] = np.asarray(mask, dtype=np.uint8)
+        img = Image.fromarray(arr, "RGBA")
 
-        # Contorno exterior fino oscuro para definición sobre fondos claros
-        border_layer = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
-        ImageDraw.Draw(border_layer).line(outline_pts + [outline_pts[0]], fill=(5, 28, 20, 210), width=5)
+        # Halo exterior cian/azul suave.
+        glow = mask.filter(ImageFilter.GaussianBlur(9))
+        glow_layer = Image.new("RGBA", (hi, hi), (34, 211, 238, 0))
+        glow_layer.putalpha(glow.point(lambda p: int(p * 0.42)))
+        img = Image.alpha_composite(glow_layer, img)
+
+        # Borde interior azul oscuro para definición sobre fondos claros.
+        eroded = mask.filter(ImageFilter.MinFilter(9))
+        border = ImageChops.subtract(mask, eroded)
+        border_layer = Image.new("RGBA", (hi, hi), (7, 38, 76, 255))
+        border_layer.putalpha(border.point(lambda p: int(p * 0.95)))
         img = Image.alpha_composite(img, border_layer)
 
-        # Reducir con Lanczos a 32x32 para suavizado perfecto
-        img_final = img.resize((size, size), Image.Resampling.LANCZOS)
+        # Filo celeste interior que refuerza el aspecto redondeado.
+        inner_rim = ImageChops.subtract(
+            mask.filter(ImageFilter.MinFilter(13)),
+            mask.filter(ImageFilter.MinFilter(17)),
+        )
+        rim_layer = Image.new("RGBA", (hi, hi), (186, 252, 255, 255))
+        rim_layer.putalpha(inner_rim.point(lambda p: int(p * 0.55)))
+        img = Image.alpha_composite(img, rim_layer)
 
-        # Construir formato binario .CUR (hotspot en (5, 5) en la punta redonda)
+        # Reflejo especular blanco en la zona superior izquierda.
+        spec = Image.new("L", (hi, hi), 0)
+        sd = ImageDraw.Draw(spec)
+        sd.ellipse((76, 70, 150, 116), fill=190)
+        sd.ellipse((96, 82, 122, 98), fill=230)
+        spec = spec.filter(ImageFilter.GaussianBlur(5))
+        spec = ImageChops.multiply(spec, mask)
+        spec_layer = Image.new("RGBA", (hi, hi), (255, 255, 255, 255))
+        spec_layer.putalpha(spec)
+        img = Image.alpha_composite(img, spec_layer)
+
+        # Sombra azulada en la parte inferior derecha.
+        shade_mask = Image.new("L", (hi, hi), 0)
+        ImageDraw.Draw(shade_mask).ellipse((120, 130, 250, 250), fill=120)
+        shade_mask = shade_mask.filter(ImageFilter.GaussianBlur(12))
+        shade_mask = ImageChops.multiply(shade_mask, mask)
+        shade_layer = Image.new("RGBA", (hi, hi), (6, 24, 72, 0))
+        shade_layer.putalpha(shade_mask)
+        img = Image.alpha_composite(img, shade_layer)
+
+        return img.resize((size, size), Image.Resampling.LANCZOS)
+
+    def _create_neon_cursor_file(self) -> str:
+        """Genera un .cur circular cian-azul, más grande y redondeado."""
+        if self._cur_file_path and os.path.exists(self._cur_file_path):
+            return self._cur_file_path
+
+        size = self.CURSOR_SIZE
+        img_final = self._build_cursor_image(size)
+
+        # Construir formato binario .CUR (hotspot en la punta superior izquierda)
         png_buf = io.BytesIO()
         img_final.save(png_buf, format="PNG")
         png_data = png_buf.getvalue()
 
+        # La punta está en (20, 16) sobre el lienzo de 256 px.
+        hot_x = (20 * size + 128) // 256
+        hot_y = (16 * size + 128) // 256
+
         # ICONDIR header: reserved(2)=0, type(2)=2 (CUR), count(2)=1
         header = (0).to_bytes(2, "little") + (2).to_bytes(2, "little") + (1).to_bytes(2, "little")
         # ICONDIRENTRY: width(1), height(1), colorCount(1)=0, reserved(1)=0,
-        #               hotspotX(2)=5, hotspotY(2)=5, bytesInRes(4), imageOffset(4)=22
+        #               hotspotX(2), hotspotY(2), bytesInRes(4), imageOffset(4)=22
         entry = (
             bytes([size, size, 0, 0])
-            + (5).to_bytes(2, "little")
-            + (5).to_bytes(2, "little")
+            + hot_x.to_bytes(2, "little")
+            + hot_y.to_bytes(2, "little")
             + len(png_data).to_bytes(4, "little")
             + (22).to_bytes(4, "little")
         )

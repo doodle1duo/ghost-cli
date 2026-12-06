@@ -552,6 +552,7 @@ class GhostDesktopApp:
         # --- Área de chat / pantalla de inicio (estilo Gemini) ---
         chat_area = tk.Frame(main, bg=BG_MAIN)
         chat_area.pack(fill="both", expand=True, padx=18, pady=(8, 0))
+        self.chat_area = chat_area
 
         self.chat_box = scrolledtext.ScrolledText(
             chat_area, bg=BG_MAIN, fg=FG_TEXT, font=(FONT_UI, 10),
@@ -902,6 +903,7 @@ class GhostDesktopApp:
     def _build_composer(self, parent):
         outer = tk.Frame(parent, bg=BG_MAIN, pady=12)
         outer.pack(fill="x", side="bottom")
+        self.composer_outer = outer
 
         # Contenedor estilo Antigravity (tono verde muy oscuro con borde sutil redondeado)
         composer = tk.Frame(
@@ -1215,10 +1217,17 @@ class GhostDesktopApp:
         # no el widget Text (que vive dentro de él).
         chat_widget = getattr(self.chat_box, "frame", self.chat_box)
         if getattr(self, "_empty", True):
+            # En la pantalla de inicio solo se usa la píldora superior.
+            self.composer_outer.pack_forget()
             chat_widget.pack_forget()
             self.start_frame.pack(fill="both", expand=True)
         else:
+            # Al enviar el primer mensaje aparece el compositor inferior.
             self.start_frame.pack_forget()
+            if not self.composer_outer.winfo_ismapped():
+                self.composer_outer.pack(
+                    fill="x", side="bottom", before=self.chat_area
+                )
             chat_widget.pack(fill="both", expand=True)
 
     def _mark_conversation_started(self):
